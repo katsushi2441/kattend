@@ -40,5 +40,5 @@ return [
         'chief' => 'D1001',
         'admin' => 'D9001',
     ],
-    'store_url' => (string) env('KATTEND_STORE_URL', 'https://kappstore.exbridge.jp/'),
+    'store_url' => (string) env('KATTEND_STORE_URL', 'https://kappstore.exbridge.jp/app.php?id=a2da3aa4a5cc0b39'),
 ];

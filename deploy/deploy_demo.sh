@@ -60,9 +60,9 @@ ENV
 fi
 # 鍵が空のまま残っていたら作る（初回が途中で止まったときのため）
 grep -q '^APP_KEY=base64:' .env || { $PHP artisan config:clear >/dev/null; $PHP artisan key:generate --force >/dev/null; }
-# デモのパスワードと販売ページの URL は毎回 aixec/.env の値に合わせる（販売ページが無いうちは Kurage App Store の入口）
+# デモのパスワードと販売ページの URL は毎回 aixec/.env の値に合わせる
 grep -v -E '^(KATTEND_DEMO_PASSWORD|KATTEND_STORE_URL)=' .env > .env.tmp
-printf 'KATTEND_DEMO_PASSWORD=%s\nKATTEND_STORE_URL="%s"\n' '${KATTEND_DEMO_PASSWORD}' '${KATTEND_STORE_URL:-https://kappstore.exbridge.jp/#ref=kattend-demo}' >> .env.tmp
+printf 'KATTEND_DEMO_PASSWORD=%s\nKATTEND_STORE_URL="%s"\n' '${KATTEND_DEMO_PASSWORD}' '${KATTEND_STORE_URL:-https://kappstore.exbridge.jp/app.php?id=a2da3aa4a5cc0b39#ref=kattend-demo}' >> .env.tmp
 mv .env.tmp .env; chmod 600 .env
 touch database/database.sqlite
 $PHP artisan migrate --force >/dev/null

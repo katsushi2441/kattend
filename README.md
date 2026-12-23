@@ -4,7 +4,7 @@
 Laravel 13 ＋ Filament 5（どちらも MIT）で作り、PHP 8.3 と SQLite のレンタルサーバーで動きます（Kurage 経費精算・Kurage BI Base と同じ作り）。自社のサーバーに置いて使います。
 
 - デモ: https://proto.exbridge.jp/kattend/ （架空の会社「くらげ商事」のデータ・1時間ごとに元に戻る）
-- 販売ページ（Kurage App Store）: https://kappstore.exbridge.jp/
+- 販売ページ（Kurage App Store）: https://kappstore.exbridge.jp/app.php?id=a2da3aa4a5cc0b39
 - 作り始め: 2026-12-23（名前はユーザーが kattend／Kurage 勤怠管理 に決定）。既存の Kurage 勤怠（kkintai）とは別の製品
 
 ## できること
