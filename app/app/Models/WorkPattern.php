@@ -38,6 +38,21 @@ class WorkPattern extends Model
         return (int) $m[1] * 60 + (int) $m[2];
     }
 
+    /** この勤務パターンの1日の区切り（空なら .env の KATTEND_DAY_START） */
+    public function dayStart(): string
+    {
+        return $this->day_start ?: (string) config('kattend.day_start', '05:00');
+    }
+
+    /** 1日の区切りが、始業から終業までのあいだに入っているか（入っていると、勤務が2つの日に分かれてしまう） */
+    public static function boundaryInside(?string $start, ?string $end, string $boundary): bool
+    {
+        $s = self::toMin($start);
+        $len = self::span($start, $end);
+        $off = (self::toMin($boundary) - $s + 1440) % 1440;
+        return $off > 0 && $off < $len;
+    }
+
     public function label(): string
     {
         $days = implode('', array_map(fn ($d) => self::DOW[$d] ?? '', $this->workdayList()));

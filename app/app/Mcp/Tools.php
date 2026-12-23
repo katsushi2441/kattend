@@ -161,8 +161,8 @@ class Tools
     private static function punches(array $a): array
     {
         $e = self::employee((string) $a['employee']);
-        [$ws] = Attendance::window(self::date((string) $a['from']));
-        [, $we] = Attendance::window(self::date((string) $a['to']));
+        [$ws] = Attendance::window(self::date((string) $a['from']), $e);
+        [, $we] = Attendance::window(self::date((string) $a['to']), $e);
         $rows = Punch::where('employee_id', $e->id)->where('at', '>=', $ws)->where('at', '<', $we)
             ->when(empty($a['include_voided']), fn ($q) => $q->whereNull('voided_at'))->orderBy('at')->limit(2000)->get()
             ->map(fn (Punch $p) => ['id' => $p->id, 'at' => $p->at->format('Y-m-d H:i:s'), 'type' => $p->type, 'type_label' => Punch::typeLabel($p->type),

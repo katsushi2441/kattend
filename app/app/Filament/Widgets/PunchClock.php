@@ -33,7 +33,7 @@ class PunchClock extends Widget
     protected function getViewData(): array
     {
         $e = auth()->user()->employee;
-        $date = Attendance::workDate();
+        $date = Attendance::workDate(null, $e);
         $state = PunchService::state($e);
         $day = Attendance::day($e, $date);
         return ['employee' => $e, 'date' => $date, 'state' => $state, 'stateLabel' => PunchService::STATES[$state],

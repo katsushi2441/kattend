@@ -131,7 +131,7 @@ class RequestResource extends Resource
         if (! $e || ! $date) {
             return [];
         }
-        [$ws, $we] = Attendance::window($date);
+        [$ws, $we] = Attendance::window($date, $e);
         return Punch::valid()->where('employee_id', $e->id)->where('at', '>=', $ws)->where('at', '<', $we)->orderBy('at')->get()
             ->mapWithKeys(fn ($p) => [$p->id => Punch::typeLabel($p->type).' '.$p->at->format('H:i:s')])->all();
     }

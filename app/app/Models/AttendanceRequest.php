@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Attendance;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -146,7 +147,7 @@ class AttendanceRequest extends Model
                 }
                 if ($this->target_punch_id) {
                     $t = Punch::find($this->target_punch_id);
-                    if (! $t || $t->employee_id !== $this->employee_id || $t->voided_at || $t->at->toDateString() !== $d) {
+                    if (! $t || $t->employee_id !== $this->employee_id || $t->voided_at || Attendance::workDate($t->at, $this->employee) !== $d) {
                         $p[] = '直す打刻が見つかりません（すでに取り消されているか、別の日・別の人の打刻です）。';
                     }
                 }
@@ -219,7 +220,7 @@ class AttendanceRequest extends Model
         }
         DB::transaction(function () use ($by, $comment) {
             if ($this->type === 'punch_fix') {
-                $at = Carbon::parse($this->date->toDateString().' '.$this->punch_time.':00');
+                $at = Attendance::at($this->employee, $this->date->toDateString(), (string) $this->punch_time);
                 $new = Punch::create(['employee_id' => $this->employee_id, 'at' => $at, 'type' => $this->punch_type, 'source' => 'correction',
                     'request_id' => $this->id, 'by_user_id' => $by->id]);
                 if ($this->target_punch_id && ($old = Punch::find($this->target_punch_id))) {

@@ -99,6 +99,50 @@ class KattendTest extends TestCase
         $this->assertSame([], Attendance::day($this->staff, '2026-12-22')['punches']->all());
     }
 
+    public function test_区切りをまたぐ夜勤は勤務パターンの区切りで1日にまとまり_退勤も打てる(): void
+    {
+        // 21:00〜翌06:00 は 05:00 の区切りをまたぐ。区切りを 12:00 にした勤務パターンなら、06:10 の退勤もその日に入る
+        $this->assertTrue(WorkPattern::boundaryInside('21:00', '06:00', '05:00'));
+        $this->assertFalse(WorkPattern::boundaryInside('21:00', '06:00', '12:00'));
+        $this->assertFalse(WorkPattern::boundaryInside('09:00', '18:00', '05:00'));
+        $night = WorkPattern::create(['name' => '夜勤', 'start_time' => '21:00', 'end_time' => '06:00', 'break_minutes' => 60, 'workdays' => '1,2,3,4,5', 'legal_holiday_dow' => 0, 'day_start' => '12:00']);
+        $this->staff->update(['work_pattern_id' => $night->id]);
+        $this->staff->refresh();
+        $this->punch($this->staff, '2026-12-21 20:55:00', 'in');
+        $this->punch($this->staff, '2026-12-22 01:00:00', 'break_start');
+        $this->punch($this->staff, '2026-12-22 02:00:00', 'break_end');
+        $this->punch($this->staff, '2026-12-22 06:10:00', 'out');
+        $d = Attendance::day($this->staff, '2026-12-21');
+        $this->assertSame(['in', 'break_start', 'break_end', 'out'], $d['punches']->pluck('type')->all());
+        $this->assertSame(555 - 60, $d['work']);   // 20:55〜06:10 の 555分 − 休憩 60分
+        $this->assertSame(420 - 60, $d['night']);  // 22:00〜05:00 の 420分 − 休憩 60分
+        $this->assertSame([], $d['issues']);
+        $this->assertSame('2026-12-21', Attendance::workDate(Carbon::parse('2026-12-22 05:30:00'), $this->staff));
+        $this->assertSame('2026-12-22 06:00:00', Attendance::at($this->staff, '2026-12-21', '06:00')->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-12-21 21:00:00', Attendance::at($this->staff, '2026-12-21', '21:00')->format('Y-m-d H:i:s'));
+
+        // 夜勤の退勤を打刻の修正で直すと、翌朝の時刻として入り、同じ日の勤務に入る
+        $out = Punch::where('employee_id', $this->staff->id)->where('type', 'out')->first();
+        $r = AttendanceRequest::create(['employee_id' => $this->staff->id, 'type' => 'punch_fix', 'date' => '2026-12-21', 'punch_type' => 'out', 'punch_time' => '06:20',
+            'target_punch_id' => $out->id, 'reason' => '押し忘れて遅れて押した']);
+        $this->assertSame([], $r->problems());
+        $r->submit($this->staffU);
+        $r->approve($this->bossU);
+        $this->assertSame('2026-12-22 06:20:00', Punch::where('request_id', $r->id)->first()->at->format('Y-m-d H:i:s'));
+        $this->assertSame('06:20', Attendance::day($this->staff, '2026-12-21')['last_out']);
+
+        // 夜勤の途中（翌朝 05:30）でも勤務中のままで、退勤を押せる
+        $this->boss->update(['work_pattern_id' => $night->id]);
+        $this->boss->refresh();
+        Carbon::setTestNow('2026-12-24 21:00:00');
+        PunchService::punch($this->boss, 'in', $this->bossU);
+        Carbon::setTestNow('2026-12-25 05:30:00');
+        $this->assertSame('working', PunchService::state($this->boss));
+        PunchService::punch($this->boss, 'out', $this->bossU);
+        $this->assertSame('off', PunchService::state($this->boss));
+        $this->assertSame(510 - 60, Attendance::day($this->boss, '2026-12-24')['work']);   // 8時間30分 − 自動で引く休憩 60分
+    }
+
     public function test_法定休日の勤務は法定休日に入り_8時間超には入れない(): void
     {
         $this->punch($this->staff, '2026-12-20 09:00:00', 'in');

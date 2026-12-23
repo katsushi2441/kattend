@@ -18,7 +18,7 @@ class PunchService
 
     public static function state(Employee $e): string
     {
-        [$ws, $we] = Attendance::window(Attendance::workDate());
+        [$ws, $we] = Attendance::window(Attendance::workDate(null, $e), $e);
         $last = Punch::valid()->where('employee_id', $e->id)->where('at', '>=', $ws)->where('at', '<', $we)->orderByDesc('at')->orderByDesc('id')->first();
         return match ($last?->type) {
             'in', 'break_end' => 'working',
@@ -47,7 +47,7 @@ class PunchService
         if ($e->status !== 'active') {
             throw new \DomainException('在籍していない社員は打刻できません。');
         }
-        if (MonthClose::isClosed(Attendance::workDate())) {
+        if (MonthClose::isClosed(Attendance::workDate(null, $e))) {
             throw new \DomainException('この月は締めてあるので打刻できません。管理者に伝えてください。');
         }
         $state = self::state($e);

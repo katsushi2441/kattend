@@ -12,7 +12,8 @@ use Illuminate\Support\Carbon;
 
 /**
  * 日ごと・月ごとの勤怠の計算（2026-12-23）。打刻は丸めず、秒で足してから分にする（切り捨て）。
- * 1日の区切りは KATTEND_DAY_START（既定 05:00）。05:00〜翌05:00 の打刻を、その日の勤務として数える（夜勤で日をまたいでも1日にまとまる）。
+ * 1日の区切りは、勤務パターンの「1日の区切り」（空なら KATTEND_DAY_START・既定 05:00）。区切り〜翌日の区切りの打刻を、その日の勤務として数える
+ * （夜勤で日をまたいでも1日にまとまる。区切りは勤務の外に置く。21:00〜翌06:00 の夜勤なら 12:00 など）。
  *
  * 数えるもの（分）:
  *  - work      実労働 = 出勤〜退勤 − 休憩。休憩の打刻が1つも無く、勤務が6時間以上なら、勤務パターンの休憩の分を引く（auto_break に印）
@@ -24,21 +25,32 @@ use Illuminate\Support\Carbon;
  */
 class Attendance
 {
-    public static function dayStart(): string { return (string) config('kattend.day_start', '05:00'); }
+    /** 1日の区切り（社員を渡すと、その人の勤務パターンの区切り） */
+    public static function dayStart(?Employee $e = null): string
+    {
+        return $e ? $e->pattern()->dayStart() : (string) config('kattend.day_start', '05:00');
+    }
 
     /** その日の勤務の区間 [始まり, 終わり) */
-    public static function window(string $date): array
+    public static function window(string $date, ?Employee $e = null): array
     {
-        $s = Carbon::parse($date.' '.self::dayStart().':00');
+        $s = Carbon::parse($date.' '.self::dayStart($e).':00');
         return [$s, $s->copy()->addDay()];
     }
 
-    /** いまの時刻が、どの日の勤務か（05:00 より前なら前の日） */
-    public static function workDate(?Carbon $at = null): string
+    /** いまの時刻が、どの日の勤務か（区切りより前なら前の日） */
+    public static function workDate(?Carbon $at = null, ?Employee $e = null): string
     {
         $at ??= now();
-        $s = Carbon::parse($at->toDateString().' '.self::dayStart().':00');
+        $s = Carbon::parse($at->toDateString().' '.self::dayStart($e).':00');
         return ($at->lt($s) ? $at->copy()->subDay() : $at)->toDateString();
+    }
+
+    /** その日の勤務の「時:分」を日時にする（区切りより前の時刻は翌日。夜勤の退勤 06:00 など） */
+    public static function at(Employee $e, string $date, string $hm): Carbon
+    {
+        $at = Carbon::parse($date.' '.$hm.':00');
+        return WorkPattern::toMin($hm) < WorkPattern::toMin(self::dayStart($e)) ? $at->addDay() : $at;
     }
 
     /** 日の種類と所定（予定が入っていればそれ、無ければ勤務パターン） */
@@ -64,7 +76,7 @@ class Attendance
     /** 1日ぶんの計算。$punches・$leaves を渡すと読み直さない（月の計算で使う） */
     public static function day(Employee $e, string $date, $punches = null, $leaves = null, ?Schedule $sch = null): array
     {
-        [$ws, $we] = self::window($date);
+        [$ws, $we] = self::window($date, $e);
         $punches ??= Punch::valid()->where('employee_id', $e->id)->where('at', '>=', $ws)->where('at', '<', $we)->orderBy('at')->orderBy('id')->get();
         $leaves ??= AttendanceRequest::where('employee_id', $e->id)->where('type', 'leave')->where('status', 'approved')->whereDate('date', $date)->get();
         $plan = self::plan($e, $date, $sch);
@@ -212,8 +224,8 @@ class Attendance
     {
         $start = Carbon::parse($ym.'-01');
         $end = $start->copy()->endOfMonth();
-        [$ws] = self::window($start->toDateString());
-        [, $we] = self::window($end->toDateString());
+        [$ws] = self::window($start->toDateString(), $e);
+        [, $we] = self::window($end->toDateString(), $e);
         $allPunches = Punch::valid()->where('employee_id', $e->id)->where('at', '>=', $ws)->where('at', '<', $we)->orderBy('at')->orderBy('id')->get();
         $allLeaves = AttendanceRequest::where('employee_id', $e->id)->where('type', 'leave')->where('status', 'approved')
             ->whereBetween('date', [$start->toDateString(), $end->toDateString()])->get();
@@ -229,7 +241,7 @@ class Attendance
             if (($joined && $ds < $joined) || ($left && $ds > $left)) {
                 continue;   // 在籍していない日は数えない
             }
-            [$a, $b] = self::window($ds);
+            [$a, $b] = self::window($ds, $e);
             $p = $allPunches->filter(fn ($x) => $x->at->gte($a) && $x->at->lt($b))->values();
             $l = $allLeaves->filter(fn ($x) => $x->date->toDateString() === $ds)->values();
             $row = self::day($e, $ds, $p, $l, $schedules[$ds] ?? null);

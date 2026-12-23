@@ -53,7 +53,7 @@ class DemoSeed extends Command
 
         $day = WorkPattern::create(['name' => '日勤', 'start_time' => '09:00', 'end_time' => '18:00', 'break_minutes' => 60, 'workdays' => '1,2,3,4,5', 'legal_holiday_dow' => 0]);
         $early = WorkPattern::create(['name' => '早番', 'start_time' => '07:00', 'end_time' => '16:00', 'break_minutes' => 60, 'workdays' => '1,2,3,4,5,6', 'legal_holiday_dow' => 0]);
-        $night = WorkPattern::create(['name' => '夜勤', 'start_time' => '21:00', 'end_time' => '06:00', 'break_minutes' => 60, 'workdays' => '1,2,3,4,5', 'legal_holiday_dow' => 0]);
+        $night = WorkPattern::create(['name' => '夜勤', 'start_time' => '21:00', 'end_time' => '06:00', 'break_minutes' => 60, 'workdays' => '1,2,3,4,5', 'legal_holiday_dow' => 0, 'day_start' => '12:00']);
 
         $somu = Department::create(['code' => 'SOMU', 'name' => '総務部']);
         $eigyo = Department::create(['code' => 'EIGYO', 'name' => '営業部']);
