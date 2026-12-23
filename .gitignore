@@ -1,0 +1,11 @@
+/app/vendor/
+/app/node_modules/
+/app/.env
+/app/storage/*.key
+/app/database/*.sqlite
+/outputs/*
+!/outputs/egov/
+/app/public/css/filament
+/app/public/js/filament
+/app/public/fonts/filament
+/app/outputs/
