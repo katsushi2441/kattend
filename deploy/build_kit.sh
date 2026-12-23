@@ -19,10 +19,10 @@ docker run --rm -u "$(id -u)" -e HOME=/tmp -v "$KIT/app:/app" -w /app composer:2
 rm -f "$KIT/app/bootstrap/cache/"*.php
 cp "$ROOT/INSTALL.md" "$ROOT/LICENSE" "$KIT/"; mkdir -p "$KIT/mcp"
 # AI の入口の SSH の中継は当社の置き場所を外して入れる（接続先は同じフォルダの kattend_mcp.env から読む）
-sed -e "s#'/home/kojima/work/aixec/.env'#__DIR__ . '/kattend_mcp.env'#" -e "s#'/home/users/1/exbridge/bin/php'#'php'#" -e "s#aixec/.env#kattend_mcp.env#g" \
+sed -e "s#'/home/kojima/work/aixec/.env'#__DIR__ . '/kattend_mcp.env'#" -e "s#'/home/users/1/exbridge/bin/php'#'php'#" -e "s#aixec/.env#kattend_mcp.env#g" -e "s#/home/kojima/work/kattend/mcp/#/path/to/kattend/mcp/#g" \
   "$ROOT/mcp/kattend_mcp_ssh.php" > "$KIT/mcp/kattend_mcp_ssh.php"
 printf '# kattend_mcp_ssh.php が読む接続先（このファイルは 600 にする）\nHETEML_SSH_HOST=server.example.co.jp\nHETEML_SSH_PORT=22\nHETEML_SSH_USER=user\nHETEML_SSH_PASS=\n' > "$KIT/mcp/kattend_mcp.env.example"
-! grep -n -E 'kojima|exbridge/bin' "$KIT/mcp/kattend_mcp_ssh.php"
+if grep -n -E 'kojima|exbridge/bin' "$KIT/mcp/kattend_mcp_ssh.php"; then echo '社内のパスが残っている' >&2; exit 1; fi
 OUT="$ROOT/outputs/kattend-kit-$STAMP.zip"
 rm -f "$OUT"; (cd "$WORK" && zip -qr "$OUT" kattend)
 rm -rf "$WORK"
