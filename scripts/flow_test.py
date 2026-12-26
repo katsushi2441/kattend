@@ -2,7 +2,7 @@
 """打刻 → 打刻の修正の申請 → 承認 → 勤務表 → 月の集計・締め・解除 → CSV を、画面を操作して通す（確認用・2026-12-23）。
 見本を入れ直した直後（kattend:demo-seed --fresh）に動かす。使い捨てのブラウザ（Playwright の Chromium）。
   /usr/bin/python3 scripts/flow_test.py <base_url> <デモのパスワード>"""
-import os, sys, re
+import datetime, os, sys, re
 from playwright.sync_api import sync_playwright
 BASE = sys.argv[1].rstrip('/'); PW = sys.argv[2]
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -48,6 +48,10 @@ with sync_playwright() as p:
     pg.screenshot(path=os.path.join(OUT, '02_staff_punched.png'), full_page=True)
     # 1.5) 担当: 有給の申請を作って申請する
     pg.goto(BASE + '/admin/requests/create?type=leave'); pg.wait_for_load_state('networkidle')
+    # 休日には有給を使えないので、次の平日（見本の勤務パターンは月〜金）で申請する
+    day = datetime.date.today() + datetime.timedelta(days=1)
+    while day.weekday() >= 5: day += datetime.timedelta(days=1)
+    pg.locator('input[type=date]').first.fill(day.isoformat())
     pg.get_by_label('休暇の種類').select_option(label='有給休暇（午後）')
     pg.get_by_label('理由').fill('通しの確認')
     pg.get_by_role('button', name='下書きとして保存する').click(); pg.wait_for_url(re.compile(r'/admin/requests/\d+$'), timeout=20000); pg.wait_for_load_state('networkidle')
