@@ -158,13 +158,17 @@ class Attendance
         $workSec = max(0, $spanSec - $breakSec);
 
         // 深夜（22:00〜翌05:00）。休憩の打刻があればその分を除く。自動で引いた休憩は深夜から引かない
-        $night = [Carbon::parse($date.' 22:00:00'), Carbon::parse($date.' 05:00:00')->addDay()];
+        // 1日の区切りを 05:00 より前にした早朝の勤務では、その日の 0:00〜05:00 も深夜に入る
+        $nights = [[Carbon::parse($date.' 00:00:00'), Carbon::parse($date.' 05:00:00')],
+            [Carbon::parse($date.' 22:00:00'), Carbon::parse($date.' 05:00:00')->addDay()]];
         $nightSec = 0;
-        foreach ($spans as $s) {
-            $nightSec += $overlap($s, $night);
-        }
-        foreach ($breaks as $b) {
-            $nightSec -= $overlap($b, $night);
+        foreach ($nights as $night) {
+            foreach ($spans as $s) {
+                $nightSec += $overlap($s, $night);
+            }
+            foreach ($breaks as $b) {
+                $nightSec -= $overlap($b, $night);
+            }
         }
         $nightSec = max(0, $nightSec);
 
@@ -228,8 +232,8 @@ class Attendance
         [, $we] = self::window($end->toDateString(), $e);
         $allPunches = Punch::valid()->where('employee_id', $e->id)->where('at', '>=', $ws)->where('at', '<', $we)->orderBy('at')->orderBy('id')->get();
         $allLeaves = AttendanceRequest::where('employee_id', $e->id)->where('type', 'leave')->where('status', 'approved')
-            ->whereBetween('date', [$start->toDateString(), $end->toDateString()])->get();
-        $schedules = Schedule::where('employee_id', $e->id)->whereBetween('date', [$start->toDateString(), $end->toDateString()])->get()
+            ->whereDate('date', '>=', $start->toDateString())->whereDate('date', '<=', $end->toDateString())->get();   // 日付は 00:00:00 つきで入るので、文字のままくらべると月の最後の日が落ちる
+        $schedules = Schedule::where('employee_id', $e->id)->whereDate('date', '>=', $start->toDateString())->whereDate('date', '<=', $end->toDateString())->get()
             ->keyBy(fn ($s) => $s->date->toDateString());
         $days = [];
         $sum = ['scheduled_days' => 0, 'worked_days' => 0, 'holiday_work_days' => 0, 'paid_days' => 0.0, 'absent_days' => 0, 'late_count' => 0, 'early_count' => 0,
@@ -251,7 +255,7 @@ class Attendance
             $sum['worked_days'] += ($row['first_in'] !== null) ? 1 : 0;
             $sum['holiday_work_days'] += ($row['first_in'] !== null && $row['kind'] !== 'work') ? 1 : 0;
             $sum['paid_days'] += $row['paid_days'];
-            $sum['absent_days'] += $row['absent'] ? 1 : 0;
+            $sum['absent_days'] += ($row['absent'] || $l->contains(fn ($x) => $x->leave_kind === 'absence')) ? 1 : 0;   // 承認した「欠勤」も数える
             $sum['late_count'] += $row['late'] > 0 ? 1 : 0;
             $sum['early_count'] += $row['early'] > 0 ? 1 : 0;
             foreach (['work', 'overtime', 'over8', 'night', 'legal_holiday'] as $k) {

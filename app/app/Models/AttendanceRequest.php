@@ -163,6 +163,15 @@ class AttendanceRequest extends Model
                     $p[] = '休暇の種類を選んでください。';
                 } elseif ($this->paidDays() > 0) {
                     $left = \App\Services\LeaveBalance::remaining($this->employee, $d, $this->id);
+                    $same = self::where('employee_id', $this->employee_id)->where('type', 'leave')->whereIn('status', ['submitted', 'approved'])
+                        ->whereDate('date', $d)->where('id', '!=', $this->id ?? 0)->get();
+                    $full = $this->leave_kind === 'paid' || $same->contains(fn ($r) => in_array($r->leave_kind, ['paid', 'special', 'absence', $this->leave_kind], true));
+                    if ($same->isNotEmpty() && $full) {
+                        $p[] = '同じ日に、ほかの休暇の申請（'.$same->pluck('no')->implode('・').'）があります。有給休暇が二重に引かれるので、確かめてください。';
+                    }
+                    if (Attendance::plan($this->employee, $d)['kind'] !== 'work') {
+                        $p[] = 'この日は休日です。働く日ではないので、有給休暇は使えません（出勤日に変えるときは、先に「予定」を入れてください）。';
+                    }
                     if ($left < $this->paidDays()) {
                         $p[] = '有給休暇の残りが足りません（残り '.$left.' 日）。';
                     }

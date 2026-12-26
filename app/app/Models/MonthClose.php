@@ -31,7 +31,7 @@ class MonthClose extends Model
         if (self::where('ym', $ym)->where('closed', true)->exists()) {
             throw new \DomainException($ym.' はもう締めてあります。');
         }
-        $pending = AttendanceRequest::where('status', 'submitted')->where('date', '>=', $ym.'-01')->where('date', '<=', $ym.'-31')->count();
+        $pending = AttendanceRequest::where('status', 'submitted')->whereDate('date', '>=', $ym.'-01')->whereDate('date', '<=', $ym.'-31')->count();
         if ($pending > 0) {
             throw new \DomainException($ym.' の日付の申請が '.$pending.' 件、承認待ちのままです。承認か差し戻しを済ませてから締めてください。');
         }

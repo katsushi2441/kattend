@@ -52,7 +52,7 @@ class LeaveBalance
     public static function summary(Employee $e, ?string $asOf = null): array
     {
         $asOf ??= today()->toDateString();
-        $granted = (float) LeaveGrant::where('employee_id', $e->id)->where('granted_on', '<=', $asOf)->where('expires_on', '>=', $asOf)->sum('days');
+        $granted = (float) LeaveGrant::where('employee_id', $e->id)->whereDate('granted_on', '<=', $asOf)->whereDate('expires_on', '>=', $asOf)->sum('days');
         $used = AttendanceRequest::where('employee_id', $e->id)->where('type', 'leave')->where('status', 'approved')->get()->sum(fn ($r) => $r->paidDays());
         return ['granted_valid' => round($granted, 1), 'used_total' => round((float) $used, 1), 'remaining' => self::remaining($e, $asOf, null, false)];
     }

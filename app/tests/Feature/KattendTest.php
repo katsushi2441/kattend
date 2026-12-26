@@ -411,4 +411,72 @@ class KattendTest extends TestCase
         $t = $call('attend_timesheet', ['employee' => 'E2', 'ym' => '2026-12']);
         $this->assertStringContainsString('"unit":"minutes"', $t['result']['content'][0]['text']);
     }
+
+    private function leaveOn(string $date, string $kind, bool $approve = true): AttendanceRequest
+    {
+        $r = AttendanceRequest::create(['employee_id' => $this->staff->id, 'type' => 'leave', 'date' => $date, 'leave_kind' => $kind]);
+        $r->submit($this->staffU);
+        if ($approve) {
+            $r->approve($this->bossU);
+        }
+        return $r;
+    }
+
+    public function test_月の最後の日の休暇も月の集計とCSVに入る(): void
+    {
+        LeaveGrant::create(['employee_id' => $this->staff->id, 'granted_on' => '2026-04-01', 'days' => 10, 'expires_on' => '2028-03-31']);
+        $this->leaveOn('2026-12-31', 'paid');
+        $this->leaveOn('2026-11-30', 'paid');
+        Carbon::setTestNow('2027-01-10 12:00:00');
+        foreach (['2026-11' => 29, '2026-12' => 30] as $ym => $i) {
+            $m = Attendance::month($this->staff, $ym);
+            $this->assertSame(1.0, $m['sum']['paid_days'], $ym);
+            $this->assertSame([], $m['days'][$i]['issues'], $ym);
+        }
+    }
+
+    public function test_月の最後の日の承認待ちが残っていれば締められない(): void
+    {
+        $this->leaveOn('2026-10-31', 'special', false);
+        $this->expectException(\DomainException::class);
+        MonthClose::close('2026-10', $this->admin);
+    }
+
+    public function test_承認した欠勤は欠勤日数に入る(): void
+    {
+        $this->leaveOn('2026-12-21', 'absence');
+        $m = Attendance::month($this->staff, '2026-12');
+        $this->assertSame([], $m['days'][20]['issues']);
+        $before = collect($m['days'])->where('absent', true)->count();
+        $this->assertSame($before + 1, $m['sum']['absent_days']);
+    }
+
+    public function test_早朝の勤務も5時までは深夜に数える(): void
+    {
+        $p = WorkPattern::create(['name' => '早朝', 'start_time' => '03:00', 'end_time' => '12:00', 'break_minutes' => 60, 'workdays' => '1,2,3,4,5', 'legal_holiday_dow' => 0, 'day_start' => '01:00']);
+        $this->staff->update(['work_pattern_id' => $p->id]);
+        $this->staff->refresh();
+        foreach ([['03:00', 'in'], ['07:00', 'break_start'], ['08:00', 'break_end'], ['12:00', 'out']] as [$t, $ty]) {
+            $this->punch($this->staff, "2026-12-21 $t:00", $ty);
+        }
+        $this->assertSame(120, Attendance::day($this->staff, '2026-12-21')['night']);
+    }
+
+    public function test_同じ日に二重の有給と休日の有給は申請できない(): void
+    {
+        LeaveGrant::create(['employee_id' => $this->staff->id, 'granted_on' => '2026-04-01', 'days' => 10, 'expires_on' => '2028-03-31']);
+        $this->leaveOn('2026-12-24', 'paid');
+        $new = fn ($d, $k) => AttendanceRequest::create(['employee_id' => $this->staff->id, 'type' => 'leave', 'date' => $d, 'leave_kind' => $k]);
+        $this->assertStringContainsString('同じ日に', implode('', $new('2026-12-24', 'paid')->problems()));
+        $this->assertStringContainsString('休日です', implode('', $new('2026-12-27', 'paid')->problems()));
+        $this->leaveOn('2026-12-25', 'paid_am');
+        $this->assertSame([], $new('2026-12-25', 'paid_pm')->problems());   // 午前と午後は重ならない
+        $this->assertNotEmpty($new('2026-12-25', 'paid_am')->problems());
+    }
+
+    public function test_付与した当日から有効な付与に数える(): void
+    {
+        LeaveGrant::create(['employee_id' => $this->staff->id, 'granted_on' => '2026-12-23', 'days' => 10, 'expires_on' => '2028-12-22']);
+        $this->assertSame(10.0, LeaveBalance::summary($this->staff)['granted_valid']);
+    }
 }

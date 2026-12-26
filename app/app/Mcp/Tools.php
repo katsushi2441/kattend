@@ -202,7 +202,7 @@ class Tools
                 }
             }
         }
-        $pending = AttendanceRequest::where('status', 'submitted')->where('date', '>=', $ym.'-01')->where('date', '<=', $ym.'-31')->count();
+        $pending = AttendanceRequest::where('status', 'submitted')->whereDate('date', '>=', $ym.'-01')->whereDate('date', '<=', $ym.'-31')->count();
         return [['ym' => $ym, 'issues' => $out, 'pending_requests_in_month' => $pending], $ym.' '.count($out).'件'];
     }
 
@@ -219,8 +219,8 @@ class Tools
             ->when($st, fn ($w) => $w->whereIn('status', $st))
             ->when(($a['type'] ?? '') !== '', fn ($w) => $w->where('type', $a['type']))
             ->when(($a['employee'] ?? '') !== '', fn ($w) => $w->where('employee_id', self::employee((string) $a['employee'])->id))
-            ->when(($a['from'] ?? '') !== '', fn ($w) => $w->where('date', '>=', self::date((string) $a['from'])))
-            ->when(($a['to'] ?? '') !== '', fn ($w) => $w->where('date', '<=', self::date((string) $a['to'])))
+            ->when(($a['from'] ?? '') !== '', fn ($w) => $w->whereDate('date', '>=', self::date((string) $a['from'])))
+            ->when(($a['to'] ?? '') !== '', fn ($w) => $w->whereDate('date', '<=', self::date((string) $a['to'])))
             ->orderByDesc('id')->limit($limit)->get()->map(fn ($r) => self::brief($r))->all();
         return [['requests' => $rows], count($rows).'件'];
     }
